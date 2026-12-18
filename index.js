@@ -1,12 +1,13 @@
-const axios = require("axios");
-const cheerio = require("cheerio");
-const express = require('express');
-const bodyParser = require('body-parser');
+import axios from "axios";
+import * as cheerio from "cheerio";
+import express from 'express';
+import bodyParser from 'body-parser';
+import os from 'os';
 const app = express();
-const ytdl = require('@distube/ytdl-core')
-const FFmpeg = require('fluent-ffmpeg')
-const { PassThrough } = require('stream')
-const fs = require('fs')
+import * as ytdl from '@distube/ytdl-core'
+// const FFmpeg = require('fluent-ffmpeg')
+// const { PassThrough } = require('stream')
+// const fs = require('fs')
 
 app.use(bodyParser.json());
 
@@ -119,7 +120,7 @@ const server = app.listen(process.env.PORT || 3000, () => {
 
 
 function getIPAddress() {
-    var interfaces = require('os').networkInterfaces();
+    var interfaces = os.networkInterfaces();
     for (var devName in interfaces) {
         var iface = interfaces[devName];
 
