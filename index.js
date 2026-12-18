@@ -3,59 +3,46 @@ const cheerio = require("cheerio");
 const express = require('express');
 const bodyParser = require('body-parser');
 const app = express();
-const ytdl = require('ytdl-core')
+const ytdl = require('@distube/ytdl-core')
 const FFmpeg = require('fluent-ffmpeg')
 const { PassThrough } = require('stream')
 const fs = require('fs')
 
 app.use(bodyParser.json());
 
-function stream(uri, opt) {
-    opt = {
-        ...opt,
-        videoFormat: 'mp4',
-        quality: 'highest',
-        audioFormat: 'mp3',
-        filter(format) {
-            return format.container === opt.videoFormat && format.audioBitrate
-        }
-    }
+async function stream(uri) {
+    const yt = new ytdl.Ytdl()
 
-    const video = ytdl(uri, opt)
-    const { file, audioFormat } = opt
-    const stream = file ? fs.createWriteStream(file) : new PassThrough()
-    const ffmpeg = new FFmpeg(video)
-
-    process.nextTick(() => {
-        const output = ffmpeg.format(audioFormat).pipe(stream)
-
-        ffmpeg.once('error', error => stream.emit('error', error))
-        output.once('error', error => {
-            video.end()
-            stream.emit('error', error)
-        })
-    })
-
-    stream.video = video
-    stream.ffmpeg = ffmpeg
-
-    return stream
+    const info = await yt.getInfo(uri)
+    return yt.download(info, { quality: ytdl.Quality.HighestAudio, filter: { hasAudio: true, hasVideo: false } })
 }
 
 app.get("/probe", (req, res) => res.end("ok"));
 
 app.get("/getSong", async (req, res) => {
-    const url = `https://youtu.be/${req.query.id}`;
-    const song = await ytdl.getInfo(url).catch(e => e)
+    if (!req.query.id) return res.json({ error: "No id in query." }).status(403)
+    const url = `https://www.youtube.com/watch?v=${req.query.id}`;
+    const yt = new ytdl.Ytdl()
+    const song = await yt.getInfo(url).catch(e => e)
     if (!song.videoDetails) return res.json({ error: "Couldn't get song." }).status(403)
     res.json({
         url: song.videoDetails.videoId,
         title: (song.videoDetails.media && song.videoDetails.media.song) ? song.videoDetails.media.song : song.videoDetails.title,
         artist: song.videoDetails.media ? song.videoDetails.media.artist || "" : "",
         seconds: parseInt(song.videoDetails.lengthSeconds),
-        thumbnail: song.videoDetails.thumbnails.pop().url
+        thumbnail: song.videoDetails.thumbnails.pop().url,
+        streamUrl: ytdl.chooseFormat(song.formats, { quality: ytdl.Quality.HighestAudio, filter: { hasAudio: true, hasVideo: false } }).url
         // thumbnail: song.videoDetails.thumbnail.thumbnails.pop().url
     })
+})
+
+app.get("/getStreamUrl", async (req, res) => {
+    if (!req.query.id) return res.json({ error: "No id in query." }).status(403)
+    const url = `https://www.youtube.com/watch?v=${req.query.id}`;
+    const yt = new ytdl.Ytdl()
+    const song = await yt.getInfo(url).catch(e => e)
+    if (!song || !song.formats) return res.json({ error: "Couldn't get info for " + url }).status(403)
+    res.send(ytdl.chooseFormat(song.formats, { quality: ytdl.Quality.HighestAudio, filter: { hasAudio: true, hasVideo: false } }).url)
 })
 
 app.get("/getNext", async (req, res) => {
@@ -66,11 +53,11 @@ app.get("/getNext", async (req, res) => {
 })
 
 app.get("/getStream", async (req, res) => {
-    const url = `https://youtu.be/${req.query.id}`;
+    const url = `https://www.youtube.com/watch?v=${req.query.id}`;
 
     // const fileStream = fs.createWriteStream("zabi.mp3", { encoding: "binary" });
     res.type("mp3");
-    const streym = stream(url);
+    const streym = await stream(url);
     streym.pipe(res);
     // fs.writeFileSync("zabi.mp3", fileStream);
     // fileStream.pipe(res);
@@ -95,9 +82,9 @@ app.get("/search", async (req, res) => {
 
         const items = ytInitialData.contents.twoColumnSearchResultsRenderer.primaryContents.sectionListRenderer.contents[0].itemSectionRenderer.contents.filter(e => Object.keys(e).includes("videoRenderer"))
         const results = []
-        
+
         for (const elem of items) {
-            
+
             const item = elem.videoRenderer
             results.push({
                 id: {
