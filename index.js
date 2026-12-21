@@ -33,7 +33,7 @@ app.get("/getSong", async (req, res) => {
         thumbnail: song.videoDetails.thumbnails.length > 0 ? song.videoDetails.thumbnails.pop().url : null,
         publishDate: song.videoDetails.publishDate,
         views: song.videoDetails.viewCount,
-        streamUrl: `http://${externalIp}/getStream?id=${req.query.id}`,
+        streamUrl: `${req.protocol}://${req.get('host')}/getStream?id=${req.query.id}`,
         originalStreamUrl: ytdl.chooseFormat(song.formats, { quality: ytdl.Quality.HighestAudio, filter: { hasAudio: true, hasVideo: false } }).url
         // thumbnail: song.videoDetails.thumbnail.thumbnails.pop().url
     })
@@ -168,12 +168,10 @@ app.get("/search", async (req, res) => {
     }
 })
 
-let externalIp;
-
 const server = app.listen(process.env.PORT || 3000, () => {
     const privateIp = getIPAddress()
     axios("https://api.ipify.org?format=text").then(res => {
-        externalIp = res.data;
+        const externalIp = res.data;
         console.log(`Public: \x1b[33m${externalIp}:${server.address().port}\x1b[0m\nPrivate: \x1b[33m${privateIp}:${server.address().port}\x1b[0m`)
     })
 }).on('error', e => {
