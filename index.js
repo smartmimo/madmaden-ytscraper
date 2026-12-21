@@ -7,11 +7,7 @@ const app = express();
 import * as ytdl from '@distube/ytdl-core'
 import cors from 'cors';
 app.use(cors({
-    origin: [
-        'https://djsona.vercel.app',
-        'http://localhost:54202',
-        'http://localhost'
-    ]
+    origin: '*'
 }));
 
 // const FFmpeg = require('fluent-ffmpeg')
