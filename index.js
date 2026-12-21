@@ -15,20 +15,14 @@ app.use(cors({
 // const fs = require('fs')
 
 app.use(bodyParser.json());
-
-async function stream(uri) {
-    const yt = new ytdl.Ytdl({clients: [ytdl.Client.VisionOS]})
-
-    const info = await yt.getInfo(uri)
-    return yt.download(info, { quality: ytdl.Quality.HighestAudio, filter: { hasAudio: true, hasVideo: false } })
-}
+const yt = new ytdl.Ytdl({ clients: [ytdl.Client.VisionOS] })
 
 app.get("/probe", (req, res) => res.end("ok"));
 
 app.get("/getSong", async (req, res) => {
     if (!req.query.id) return res.json({ error: "No id in query." }).status(403)
     const url = `https://www.youtube.com/watch?v=${req.query.id}`;
-    const yt = new ytdl.Ytdl({clients: [ytdl.Client.VisionOS]})
+
     const song = await yt.getInfo(url).catch(e => res.json({ error: e }).status(403))
     if (!song.videoDetails) return res.json({ error: "Couldn't get song." }).status(403)
     res.json({
@@ -47,7 +41,7 @@ app.get("/getSong", async (req, res) => {
 app.get("/getStreamUrl", async (req, res) => {
     if (!req.query.id) return res.json({ error: "No id in query." }).status(403)
     const url = `https://www.youtube.com/watch?v=${req.query.id}`;
-    const yt = new ytdl.Ytdl({clients: [ytdl.Client.VisionOS]})
+
     const song = await yt.getInfo(url).catch(e => res.json({ error: e }).status(403))
     if (!song || !song.formats) return res.json({ error: "Couldn't get info for " + url }).status(403)
     res.send(ytdl.chooseFormat(song.formats, { quality: ytdl.Quality.HighestAudio, filter: { hasAudio: true, hasVideo: false } }).url)
@@ -55,22 +49,80 @@ app.get("/getStreamUrl", async (req, res) => {
 
 app.get("/getNext", async (req, res) => {
     const url = `https://youtu.be/${req.query.id}`;
-    const song = await ytdl.getInfo(url).catch(e => res.json({ error: e }).status(403))
+    const song = await yt.getInfo(url).catch(e => res.json({ error: e }).status(403))
     if (!song.related_videos) res.json({ error: "Couldn't get related videos." }).status(403)
     res.json(song.related_videos ? song.related_videos.map(e => e.id) : []);
 })
 
 app.get("/getStream", async (req, res) => {
-    const url = `https://www.youtube.com/watch?v=${req.query.id}`;
+    try {
+        const url = `https://www.youtube.com/watch?v=${req.query.id}`;
+        const info = await yt.getInfo(url);
 
-    // const fileStream = fs.createWriteStream("zabi.mp3", { encoding: "binary" });
-    res.type("mp3");
-    const streym = await stream(url);
-    streym.pipe(res);
-    // fs.writeFileSync("zabi.mp3", fileStream);
-    // fileStream.pipe(res);
-    // res.end(fileStream);
-})
+        const format = ytdl.chooseFormat(info.formats, {
+            quality: ytdl.Quality.HighestAudio,
+            filter: { hasAudio: true, hasVideo: false }
+        });
+
+        const size = Number(format.contentLength);
+        const range = req.headers.range;
+
+        if (!Number.isSafeInteger(size) || size <= 0) {
+            return res.status(500).send("Audio size unavailable");
+        }
+
+        const match = range?.match(/^bytes=(\d*)-(\d*)$/);
+
+        if (range && !match) {
+            return res.status(416).set("Content-Range", `bytes */${size}`).end();
+        }
+
+        let start = 0;
+        let end = size - 1;
+
+        if (match) {
+            if (match[1]) {
+                start = Number(match[1]);
+                if (match[2]) end = Number(match[2]);
+            } else if (match[2]) {
+                start = Math.max(0, size - Number(match[2]));
+            }
+
+            end = Math.min(end, size - 1);
+
+            if (start > end || start >= size || !Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {
+                return res.status(416).set("Content-Range", `bytes */${size}`).end();
+            }
+        }
+
+        res.status(range ? 206 : 200);
+        res.set({
+            "Content-Type": format.mimeType?.split(";")[0] || "application/octet-stream",
+            "Accept-Ranges": "bytes",
+            "Content-Length": end - start + 1,
+            ...(range && { "Content-Range": `bytes ${start}-${end}/${size}` })
+        });
+
+        const audio = yt.download(info, {
+            format,
+            range: { start, end }
+        });
+
+        audio.on("error", err => {
+            console.error(err);
+            res.destroy(err);
+        });
+
+        res.on("close", () => audio.destroy());
+
+        audio.pipe(res);
+
+    } catch (err) {
+        console.error(err);
+        if (!res.headersSent) res.status(500).send("Streaming error");
+        else res.destroy(err);
+    }
+});
 
 app.get("/search", async (req, res) => {
     if (!req.query.query) return res.status(400).end("Missing params.");
