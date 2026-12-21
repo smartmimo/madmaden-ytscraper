@@ -17,7 +17,7 @@ app.use(cors({
 app.use(bodyParser.json());
 
 async function stream(uri) {
-    const yt = new ytdl.Ytdl()
+    const yt = new ytdl.Ytdl({clients: [ytdl.Client.VisionOS]})
 
     const info = await yt.getInfo(uri)
     return yt.download(info, { quality: ytdl.Quality.HighestAudio, filter: { hasAudio: true, hasVideo: false } })
@@ -28,7 +28,7 @@ app.get("/probe", (req, res) => res.end("ok"));
 app.get("/getSong", async (req, res) => {
     if (!req.query.id) return res.json({ error: "No id in query." }).status(403)
     const url = `https://www.youtube.com/watch?v=${req.query.id}`;
-    const yt = new ytdl.Ytdl()
+    const yt = new ytdl.Ytdl({clients: [ytdl.Client.VisionOS]})
     const song = await yt.getInfo(url).catch(e => res.json({ error: e }).status(403))
     if (!song.videoDetails) return res.json({ error: "Couldn't get song." }).status(403)
     res.json({
@@ -47,7 +47,7 @@ app.get("/getSong", async (req, res) => {
 app.get("/getStreamUrl", async (req, res) => {
     if (!req.query.id) return res.json({ error: "No id in query." }).status(403)
     const url = `https://www.youtube.com/watch?v=${req.query.id}`;
-    const yt = new ytdl.Ytdl()
+    const yt = new ytdl.Ytdl({clients: [ytdl.Client.VisionOS]})
     const song = await yt.getInfo(url).catch(e => res.json({ error: e }).status(403))
     if (!song || !song.formats) return res.json({ error: "Couldn't get info for " + url }).status(403)
     res.send(ytdl.chooseFormat(song.formats, { quality: ytdl.Quality.HighestAudio, filter: { hasAudio: true, hasVideo: false } }).url)
