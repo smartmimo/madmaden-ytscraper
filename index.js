@@ -5,6 +5,15 @@ import bodyParser from 'body-parser';
 import os from 'os';
 const app = express();
 import * as ytdl from '@distube/ytdl-core'
+import cors from 'cors';
+app.use(cors({
+    origin: [
+        'https://djsona.vercel.app',
+        'http://localhost:54202',
+        'http://localhost'
+    ]
+}));
+
 // const FFmpeg = require('fluent-ffmpeg')
 // const { PassThrough } = require('stream')
 // const fs = require('fs')
@@ -24,14 +33,16 @@ app.get("/getSong", async (req, res) => {
     if (!req.query.id) return res.json({ error: "No id in query." }).status(403)
     const url = `https://www.youtube.com/watch?v=${req.query.id}`;
     const yt = new ytdl.Ytdl()
-    const song = await yt.getInfo(url).catch(e => res.json({error: e}).status(403))
+    const song = await yt.getInfo(url).catch(e => res.json({ error: e }).status(403))
     if (!song.videoDetails) return res.json({ error: "Couldn't get song." }).status(403)
     res.json({
-        url: song.videoDetails.videoId,
+        id: req.query.id,
         title: (song.videoDetails.media && song.videoDetails.media.song) ? song.videoDetails.media.song : song.videoDetails.title,
         artist: song.videoDetails.media ? song.videoDetails.media.artist || "" : "",
         seconds: parseInt(song.videoDetails.lengthSeconds),
-        thumbnail: song.videoDetails.thumbnails.pop().url,
+        thumbnail: song.videoDetails.thumbnails.length > 0 ? song.videoDetails.thumbnails.pop().url : null,
+        publishDate: song.videoDetails.publishDate,
+        views: song.videoDetails.viewCount,
         streamUrl: ytdl.chooseFormat(song.formats, { quality: ytdl.Quality.HighestAudio, filter: { hasAudio: true, hasVideo: false } }).url
         // thumbnail: song.videoDetails.thumbnail.thumbnails.pop().url
     })
@@ -41,14 +52,14 @@ app.get("/getStreamUrl", async (req, res) => {
     if (!req.query.id) return res.json({ error: "No id in query." }).status(403)
     const url = `https://www.youtube.com/watch?v=${req.query.id}`;
     const yt = new ytdl.Ytdl()
-    const song = await yt.getInfo(url).catch(e => res.json({error: e}).status(403))
+    const song = await yt.getInfo(url).catch(e => res.json({ error: e }).status(403))
     if (!song || !song.formats) return res.json({ error: "Couldn't get info for " + url }).status(403)
     res.send(ytdl.chooseFormat(song.formats, { quality: ytdl.Quality.HighestAudio, filter: { hasAudio: true, hasVideo: false } }).url)
 })
 
 app.get("/getNext", async (req, res) => {
     const url = `https://youtu.be/${req.query.id}`;
-    const song = await ytdl.getInfo(url).catch(e => res.json({error: e}).status(403))
+    const song = await ytdl.getInfo(url).catch(e => res.json({ error: e }).status(403))
     if (!song.related_videos) res.json({ error: "Couldn't get related videos." }).status(403)
     res.json(song.related_videos ? song.related_videos.map(e => e.id) : []);
 })
